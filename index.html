@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <title>出退勤管理</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap');
+
+    :root {
+      --ink:       #1a1a1a;
+      --surface:   #faf8f5;
+      --card:      #ffffff;
+      --border:    #e8e2d9;
+      --muted:     #8a8278;
+      --accent:    #c8501a;   /* 炭火オレンジ — 飲食店らしい一点張り */
+      --accent-lt: #fdf0ea;
+      --green:     #2e7d52;
+      --green-lt:  #eaf4ee;
+      --red:       #b53a2f;
+      --red-lt:    #fdecea;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Noto Sans JP', sans-serif;
+      background: var(--surface);
+      color: var(--ink);
+      min-height: 100svh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── Header ── */
+    header {
+      background: var(--ink);
+      color: #fff;
+      padding: 18px 20px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    header h1 {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: .06em;
+    }
+    .store-label {
+      font-size: 11px;
+      color: rgba(255,255,255,.5);
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+    .live-clock {
+      text-align: right;
+    }
+    .live-clock .time {
+      font-size: 22px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: .04em;
+    }
+    .live-clock .date {
+      font-size: 11px;
+      color: rgba(255,255,255,.55);
+      margin-top: 1px;
+    }
+
+    /* ── Main ── */
+    main {
+      flex: 1;
+      padding: 20px 16px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* ── Staff Selector ── */
+    .section-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .1em;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+    .staff-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .staff-btn {
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 6px;
+      font-size: 13px;
+      font-family: inherit;
+      font-weight: 500;
+      color: var(--ink);
+      cursor: pointer;
+      transition: all .15s;
+      text-align: center;
+      line-height: 1.3;
+    }
+    .staff-btn:active { transform: scale(.96); }
+    .staff-btn.selected {
+      background: var(--accent-lt);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .staff-avatar {
+      display: block;
+      font-size: 22px;
+      margin-bottom: 4px;
+    }
+
+    /* ── Status Card ── */
+    .status-card {
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-height: 72px;
+    }
+    .status-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--border);
+      flex-shrink: 0;
+    }
+    .status-dot.clocked-in  { background: var(--green); box-shadow: 0 0 0 4px var(--green-lt); }
+    .status-dot.clocked-out { background: var(--muted); }
+    .status-text-wrap .name  { font-size: 15px; font-weight: 700; }
+    .status-text-wrap .sub   { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .status-text-wrap .sub.in  { color: var(--green); font-weight: 500; }
+    .status-text-wrap .sub.out { color: var(--muted); }
+
+    /* ── Action Buttons ── */
+    .action-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .action-btn {
+      border: none;
+      border-radius: 14px;
+      padding: 20px 10px;
+      font-size: 16px;
+      font-family: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all .15s;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .action-btn:disabled {
+      opacity: .35;
+      cursor: not-allowed;
+    }
+    .action-btn:not(:disabled):active { transform: scale(.96); }
+    .action-btn .btn-icon { font-size: 28px; }
+
+    .btn-in  { background: var(--green);   color: #fff; }
+    .btn-out { background: var(--red);     color: #fff; }
+
+    /* ── Toast ── */
+    .toast {
+      position: fixed;
+      bottom: 32px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: var(--ink);
+      color: #fff;
+      padding: 12px 22px;
+      border-radius: 50px;
+      font-size: 13px;
+      font-weight: 500;
+      opacity: 0;
+      transition: all .3s;
+      white-space: nowrap;
+      pointer-events: none;
+      z-index: 100;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* ── Log Section ── */
+    .log-wrap {
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    .log-header {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .log-header span { font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+    .log-header small { font-size: 11px; color: var(--muted); }
+    .log-list { list-style: none; }
+    .log-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 16px;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+      animation: slideIn .2s ease;
+    }
+    .log-item:last-child { border-bottom: none; }
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(-6px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .log-badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 7px;
+      border-radius: 20px;
+      letter-spacing: .05em;
+      flex-shrink: 0;
+    }
+    .badge-in  { background: var(--green-lt); color: var(--green); }
+    .badge-out { background: var(--red-lt);   color: var(--red); }
+    .log-name  { font-weight: 600; flex: 1; }
+    .log-time  { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+    .log-empty {
+      padding: 24px 16px;
+      text-align: center;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    /* ── GAS Info Panel ── */
+    .info-panel {
+      background: var(--accent-lt);
+      border: 1.5px solid #e8c4b0;
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .info-panel h3 {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .info-panel p {
+      font-size: 12px;
+      color: #7a5040;
+      line-height: 1.7;
+    }
+    .info-panel code {
+      display: block;
+      background: rgba(0,0,0,.06);
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-size: 11px;
+      color: #5a3020;
+      margin-top: 8px;
+      word-break: break-all;
+      line-height: 1.6;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="store-label">出退勤管理</div>
+    <h1>スタッフ打刻</h1>
+  </div>
+  <div class="live-clock">
+    <div class="time" id="clock">--:--:--</div>
+    <div class="date" id="dateline">----</div>
+  </div>
+</header>
+
+<main>
+
+  <!-- スタッフ選択 -->
+  <div>
+    <div class="section-label">スタッフを選ぶ</div>
+    <div class="staff-grid" id="staffGrid">
+      <!-- JS で生成 -->
+    </div>
+  </div>
+
+  <!-- 現在の状態 -->
+  <div class="status-card" id="statusCard">
+    <div class="status-dot" id="statusDot"></div>
+    <div class="status-text-wrap">
+      <div class="name" id="statusName">スタッフを選択してください</div>
+      <div class="sub" id="statusSub">—</div>
+    </div>
+  </div>
+
+  <!-- 打刻ボタン -->
+  <div class="action-row">
+    <button class="action-btn btn-in"  id="btnIn"  disabled onclick="punch('in')">
+      <span class="btn-icon">🟢</span>出勤
+    </button>
+    <button class="action-btn btn-out" id="btnOut" disabled onclick="punch('out')">
+      <span class="btn-icon">🔴</span>退勤
+    </button>
+  </div>
+
+  <!-- 本日のログ -->
+  <div class="log-wrap">
+    <div class="log-header">
+      <span>本日の記録</span>
+      <small id="logCount">0 件</small>
+    </div>
+    <ul class="log-list" id="logList">
+      <li class="log-empty">まだ記録がありません</li>
+    </ul>
+  </div>
+
+
+
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ── 設定 ──────────────────────────────────────────────
+const STAFF = [
+  { name: "田中", emoji: "👨‍🍳" },
+  { name: "佐藤", emoji: "👩‍🍳" },
+  { name: "鈴木", emoji: "🧑‍🍳" },
+];
+
+// ★ Google Apps Script のウェブアプリURLをここに貼り付ける
+const GAS_URL = "https://script.google.com/macros/s/AKfycbwRE5tqXokXxbS3Ti_a0-sO_c10OWSPlfHBYBef-0ZTaID4sxYkpWQYX4rv3aGHsJgOaA/exec";
+// ──────────────────────────────────────────────────────
+
+const LS_KEY = "attendance_staffState";
+const LS_LOG_KEY = "attendance_logs";
+
+let selected = null;
+
+// ── localStorage から状態を復元 ──
+function loadState() {
+  try {
+    const saved = localStorage.getItem(LS_KEY);
+    return saved ? JSON.parse(saved) : null;
+  } catch { return null; }
+}
+
+function saveState() {
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify(staffState));
+  } catch {}
+}
+
+function loadLogs() {
+  try {
+    const saved = localStorage.getItem(LS_LOG_KEY);
+    return saved ? JSON.parse(saved) : [];
+  } catch { return []; }
+}
+
+function saveLogs() {
+  try {
+    // 直近30日分だけ保存（肥大化防止）
+    const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    const trimmed = logs.filter(l => new Date(l.iso).getTime() > cutoff);
+    localStorage.setItem(LS_LOG_KEY, JSON.stringify(trimmed));
+  } catch {}
+}
+
+// ── staffState 初期化（localStorageから復元 or デフォルト）──
+const defaultState = {};
+STAFF.forEach(s => defaultState[s.name] = { status: "out", lastTime: null, workDate: null });
+const savedState = loadState() || {};
+const staffState = {};
+STAFF.forEach(s => {
+  staffState[s.name] = savedState[s.name] || { status: "out", lastTime: null, workDate: null };
+});
+
+// ── ログ復元（本日分のみ表示）──
+const allLogs = loadLogs();
+const todayStr = (() => {
+  const n = new Date();
+  return `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,"0")}-${String(n.getDate()).padStart(2,"0")}`;
+})();
+const logs = allLogs.filter(l => l.workDate === todayStr || l.iso.startsWith(todayStr));
+
+// ── 時計 ──
+function updateClock() {
+  const now = new Date();
+  const hh = String(now.getHours()).padStart(2,"0");
+  const mm = String(now.getMinutes()).padStart(2,"0");
+  const ss = String(now.getSeconds()).padStart(2,"0");
+  document.getElementById("clock").textContent = `${hh}:${mm}:${ss}`;
+  const days = ["日","月","火","水","木","金","土"];
+  const y = now.getFullYear(), mo = now.getMonth()+1, d = now.getDate();
+  document.getElementById("dateline").textContent =
+    `${y}年${mo}月${d}日（${days[now.getDay()]}）`;
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ── スタッフボタン生成 ──
+const grid = document.getElementById("staffGrid");
+STAFF.forEach(s => {
+  const btn = document.createElement("button");
+  btn.className = "staff-btn";
+  // 出勤中のスタッフはバッジ表示
+  const st = staffState[s.name];
+  const badge = st.status === "in"
+    ? `<span style="display:block;font-size:9px;color:#2e7d52;font-weight:700;margin-top:2px;">出勤中</span>`
+    : "";
+  btn.innerHTML = `<span class="staff-avatar">${s.emoji}</span>${s.name}${badge}`;
+  btn.addEventListener("click", () => selectStaff(s.name));
+  btn.dataset.name = s.name;
+  grid.appendChild(btn);
+});
+
+// ── スタッフ選択 ──
+function selectStaff(name) {
+  selected = name;
+  grid.querySelectorAll(".staff-btn").forEach(b => {
+    b.classList.toggle("selected", b.dataset.name === name);
+  });
+  refreshStatus();
+}
+
+function refreshStatus() {
+  if (!selected) return;
+  const st = staffState[selected];
+  const dot    = document.getElementById("statusDot");
+  const nameEl = document.getElementById("statusName");
+  const subEl  = document.getElementById("statusSub");
+  const btnIn  = document.getElementById("btnIn");
+  const btnOut = document.getElementById("btnOut");
+
+  nameEl.textContent = selected + " さん";
+
+  if (st.status === "in") {
+    dot.className = "status-dot clocked-in";
+    subEl.className = "sub in";
+    subEl.textContent = `出勤中（${st.lastTime} 〜）`;
+    btnIn.disabled  = true;
+    btnOut.disabled = false;
+  } else {
+    dot.className = "status-dot clocked-out";
+    subEl.className = "sub out";
+    subEl.textContent = st.lastTime ? `退勤済み（${st.lastTime}）` : "未打刻";
+    btnIn.disabled  = false;
+    btnOut.disabled = true;
+  }
+}
+
+// ── 打刻 ──
+function punch(type) {
+  if (!selected) return;
+  const now = new Date();
+  const hh = String(now.getHours()).padStart(2,"0");
+  const mm = String(now.getMinutes()).padStart(2,"0");
+  const timeStr = `${hh}:${mm}`;
+  const isoStr  = now.toISOString();
+
+  // 出勤時に日付を記録、退勤時は出勤時の日付を引き継ぐ（24時越え対応）
+  if (type === "in") {
+    const y  = now.getFullYear();
+    const mo = String(now.getMonth() + 1).padStart(2,"0");
+    const d  = String(now.getDate()).padStart(2,"0");
+    staffState[selected].workDate = `${y}-${mo}-${d}`;
+  }
+  const workDate = staffState[selected].workDate;
+
+  staffState[selected].status   = type === "in" ? "in" : "out";
+  staffState[selected].lastTime = timeStr;
+
+  // 退勤後は workDate をリセット
+  if (type === "out") staffState[selected].workDate = null;
+
+  // 状態を保存
+  saveState();
+
+  // ログに追加
+  const logEntry = { name: selected, type, time: timeStr, iso: isoStr, workDate };
+  logs.unshift(logEntry);
+  allLogs.unshift(logEntry);
+  saveLogs();
+
+  renderLog();
+  refreshStatus();
+  refreshStaffBadges();
+
+  showToast(type === "in"
+    ? `✅ ${selected}さん、出勤しました（${timeStr}）`
+    : `👋 ${selected}さん、お疲れさまでした（${timeStr}）`);
+
+  // GAS に送信
+  if (GAS_URL) {
+    fetch(GAS_URL, {
+      method: "POST",
+      body: JSON.stringify({
+        timestamp: isoStr,
+        name: selected,
+        type: type === "in" ? "出勤" : "退勤",
+        time: timeStr,
+        workDate: workDate,
+      }),
+    }).catch(() => {});
+  }
+}
+
+// ── スタッフボタンの「出勤中」バッジを更新 ──
+function refreshStaffBadges() {
+  grid.querySelectorAll(".staff-btn").forEach(btn => {
+    const name = btn.dataset.name;
+    const st = staffState[name];
+    const existing = btn.querySelector(".in-badge");
+    if (existing) existing.remove();
+    if (st.status === "in") {
+      const badge = document.createElement("span");
+      badge.className = "in-badge";
+      badge.style.cssText = "display:block;font-size:9px;color:#2e7d52;font-weight:700;margin-top:2px;";
+      badge.textContent = "出勤中";
+      btn.appendChild(badge);
+    }
+  });
+}
+
+// ── ログ描画 ──
+function renderLog() {
+  const list  = document.getElementById("logList");
+  const count = document.getElementById("logCount");
+  count.textContent = `${logs.length} 件`;
+  if (!logs.length) {
+    list.innerHTML = '<li class="log-empty">まだ記録がありません</li>';
+    return;
+  }
+  list.innerHTML = logs.map(l => `
+    <li class="log-item">
+      <span class="log-badge ${l.type === "in" ? "badge-in" : "badge-out"}">
+        ${l.type === "in" ? "出勤" : "退勤"}
+      </span>
+      <span class="log-name">${l.name}</span>
+      <span class="log-time">${l.time}</span>
+    </li>
+  `).join("");
+}
+
+// ── Toast ──
+let toastTimer;
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 2800);
+}
+
+// ── 初期描画 ──
+renderLog();
+</script>
+</body>
+</html>
